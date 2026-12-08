@@ -24,3 +24,6 @@ models/
 
 # 编辑器
 .idea/
+
+# 其他
+demo.py
