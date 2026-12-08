@@ -1,16 +1,16 @@
 # 记录系统运行日志，便于调试和监控
 import logging
 import os
+from pathlib import Path
 
-from base.config import Config
+# 默认日志路径不依赖 Config：日志是底层模块，不该触发配置校验
+DEFAULT_LOG_FILE = Path(__file__).resolve().parent.parent / "logs" / "app.log"
 
 
-def setup_logger(name, log_file=None):
-    # 延迟到调用时再解析路径，避免 import 阶段就做配置校验
-    if log_file is None:
-        log_file = Config().LOG_FILE
-
+def setup_logger(log_file=DEFAULT_LOG_FILE, name="EduRAG"):
+    log_file = str(log_file)
     log_dir = os.path.dirname(log_file)
+
     if log_dir:
         os.makedirs(log_dir, exist_ok=True)
 
