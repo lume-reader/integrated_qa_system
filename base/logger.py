@@ -22,8 +22,9 @@ def setup_logger(log_file=DEFAULT_LOG_FILE):
     if logger.handlers:
         return logger
 
+    # 带上文件名和行号：入口脚本的 logger 名固定是 __main__，靠这两项才能定位来源
     formatter = logging.Formatter(
-        "%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+        "%(asctime)s - %(levelname)s - %(name)s [%(filename)s:%(lineno)d] - %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
