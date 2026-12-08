@@ -1,15 +1,28 @@
 # 处理输入文档，分块并准备向量存储
+#
+# 文档处理三步：
+#   1. 解析器映射：按后缀从 document_loaders 选加载器（txt/pdf/docx/ppt/pptx/jpg/png/md）
+#   2. 加载文档：遍历目录取后缀，调加载器，补 source/file_path/relative_path/part_id/timestamp
+#   3. 父子切块：先切父块再切子块，子块带上 parent_id、parent_content 和稳定 id
+#
+# 稳定 id 格式 {file_key}_{part_id}_p{j}_child_{k}，与遍历顺序、机器绝对路径无关
 
 import hashlib
 import logging
 import os
 from datetime import datetime, timezone
 
-from edu_document_loaders import OCRDOCLoader, OCRIMGLoader, OCRPDFLoader, OCRPPTLoader
 from edu_text_spliter import ChineseRecursiveTextSplitter
 from langchain_community.document_loaders import TextLoader
 from langchain_community.document_loaders.markdown import UnstructuredMarkdownLoader
-from langchain_text_splitters import MarkdownTextSplitter
+
+from rag_qa.edu_document_loaders import (
+    OCRDOCLoader,
+    OCRIMGLoader,
+    OCRPDFLoader,
+    OCRPPTLoader,
+)
+from rag_qa.edu_text_spliter import MarkdownTextSplitter
 
 logger = logging.getLogger("EduRAG")
 
