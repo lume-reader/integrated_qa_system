@@ -1,0 +1,42 @@
+# 系统配置文件
+# 注意：本文件若被 git 跟踪，请勿把真实密钥提交上去；敏感项可用同名环境变量覆盖
+
+[mysql]
+host = localhost
+user = root
+# 密码留空表示使用空密码，请按实际环境填写
+password = 
+database = subjects_kg
+
+[redis]
+host = localhost
+port = 6379
+password = 
+db = 0
+
+[milvus]
+host = localhost
+port = 19530
+database_name = itcast
+collection_name = edurag_final
+
+[llm]
+# DeepSeek 兼容 OpenAI 协议，用 openai SDK 指向下面的 base_url 即可
+model = deepseek-flash
+api_key = 
+base_url = https://api.deepseek.com
+
+[retrieval]
+parent_chunk_size = 1200
+child_chunk_size = 300
+chunk_overlap = 50
+retrieval_k = 5
+candidate_m = 2
+
+[app]
+# 多个来源用英文逗号分隔
+valid_sources = ai,java,test,ops,bigdata
+customer_service_phone = 12345678
+
+[logger]
+log_file = logs/app.log
