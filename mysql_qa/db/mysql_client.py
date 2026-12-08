@@ -4,7 +4,7 @@ import logging
 import pandas as pd
 import pymysql
 
-logger = logging.getLogger("EduRAG")
+logger = logging.getLogger(__name__)
 
 
 class MySQLClient:

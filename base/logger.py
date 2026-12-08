@@ -7,14 +7,16 @@ from pathlib import Path
 DEFAULT_LOG_FILE = Path(__file__).resolve().parent.parent / "logs" / "app.log"
 
 
-def setup_logger(log_file=DEFAULT_LOG_FILE, name="EduRAG"):
+def setup_logger(log_file=DEFAULT_LOG_FILE):
     log_file = str(log_file)
     log_dir = os.path.dirname(log_file)
 
     if log_dir:
         os.makedirs(log_dir, exist_ok=True)
 
-    logger = logging.getLogger(name)
+    # 配置 root：各模块统一用 logging.getLogger(__name__)，
+    # 日志会沿 logger 层级向上冒泡到 root，由这里的两个 handler 统一输出
+    logger = logging.getLogger()
     logger.setLevel(logging.DEBUG)
 
     if logger.handlers:
@@ -42,7 +44,18 @@ def setup_logger(log_file=DEFAULT_LOG_FILE, name="EduRAG"):
     logger.addHandler(console_handler)
     logger.addHandler(file_handler)
 
-    # 不再把日志传递给 root，避免和 basicConfig 或其他 handler 重复输出
-    logger.propagate = False
+    # handler 挂在 root 上之后，第三方库的日志也会被一起收进来，
+    # 统一压到 WARNING，避免它们的 DEBUG/INFO 把日志文件刷屏
+    for noisy in (
+        "urllib3",
+        "httpx",
+        "httpcore",
+        "openai",
+        "pymilvus",
+        "pymysql",
+        "redis",
+        "numexpr",
+    ):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
     return logger

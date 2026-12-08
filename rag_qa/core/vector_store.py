@@ -21,7 +21,7 @@ from pymilvus import AnnSearchRequest, DataType, MilvusClient, WeightedRanker
 # 导入 CrossEncoder，用于重排序和 NLI 判断
 from sentence_transformers import CrossEncoder
 
-logger = logging.getLogger("EduRAG.vector_store")
+logger = logging.getLogger(__name__)
 
 # 获取当前文件所在目录的绝对路径
 current_dir = os.path.dirname(os.path.abspath(__file__))

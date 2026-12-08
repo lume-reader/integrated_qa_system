@@ -1,9 +1,13 @@
 # 从 base 模块导入日志初始化函数（日志实现已合并到 base/logger.py）
+import logging
+
 from base.config import Config
 from base.logger import setup_logger
 
 conf = Config()
-logger = setup_logger(conf.LOG_FILE)
+# 先把 handler 装到 root，再用 __name__ 取本模块 logger，日志会沿层级冒泡到 root
+setup_logger(conf.LOG_FILE)
+logger = logging.getLogger(__name__)
 
 
 def process_data(data):

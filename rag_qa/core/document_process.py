@@ -24,7 +24,7 @@ from rag_qa.edu_document_loaders import (
 )
 from rag_qa.edu_text_spliter import MarkdownTextSplitter
 
-logger = logging.getLogger("EduRAG")
+logger = logging.getLogger(__name__)
 
 # 定义支持的文件类型及其对应的加载器字典
 document_loaders = {
