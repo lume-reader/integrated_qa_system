@@ -3,6 +3,7 @@
 
 [mysql]
 host = localhost
+port = 3306
 user = root
 # 密码留空表示使用空密码，请按实际环境填写
 password = 

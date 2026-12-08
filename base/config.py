@@ -28,6 +28,8 @@ class Config:
         # MySQL 配置
         # MySQL 主机配置
         self.MYSQL_HOST = self._config.get("mysql", "host", fallback="localhost")
+        # MySQL 端口（默认 3306，换端口不用改代码）
+        self.MYSQL_PORT = self._config.getint("mysql", "port", fallback=3306)
         # MySQL 用户名
         self.MYSQL_USER = self._config.get("mysql", "user", fallback="root")
         # MySQL 密码：默认留空，不再硬编码弱口令，由 config.ini 提供
