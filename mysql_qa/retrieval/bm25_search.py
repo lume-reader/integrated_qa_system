@@ -84,9 +84,6 @@ class BM25Search:
         # 查询词全部未登录词/标点时权重为 0, 无法判断相关性
         query_weight = sum(self.bm25.idf.get(t, 0.0) for t in tokens)
         if score_max <= 0 or query_weight <= 0:
-            return top_id, 0.0
-
-        if score_max <= 0 or query_weight <= 0:
             return top_id, score_max, 0.0
 
         return top_id, score_max, score_max / query_weight
