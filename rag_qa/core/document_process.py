@@ -12,9 +12,20 @@ import logging
 import os
 from datetime import datetime, timezone
 
-from edu_text_spliter import ChineseRecursiveTextSplitter
+# 直接运行本文件时 sys.path[0] 是 core/ 目录，先把项目根加进来，
+# 否则下面 from rag_qa.xxx 的包内绝对导入会失败；被 import 时这段不执行
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+# 统一写成包内绝对导入，避免依赖 sys.path 里恰好有 rag_qa 目录
+from rag_qa.edu_text_spliter import ChineseRecursiveTextSplitter
 from langchain_community.document_loaders import TextLoader
 from langchain_community.document_loaders.markdown import UnstructuredMarkdownLoader
+# MarkdownTextSplitter 是 langchain 自带的切分器，不属于本项目切分器包
+from langchain_text_splitters import MarkdownTextSplitter
 
 from rag_qa.edu_document_loaders import (
     OCRDOCLoader,
@@ -22,7 +33,6 @@ from rag_qa.edu_document_loaders import (
     OCRPDFLoader,
     OCRPPTLoader,
 )
-from rag_qa.edu_text_spliter import MarkdownTextSplitter
 
 logger = logging.getLogger(__name__)
 
@@ -189,3 +199,53 @@ def _file_key(subject, relative_path):
     # 统一成正斜杠，避免 Windows 与 Linux 算出不同的哈希
     raw = f"{subject}/{relative_path}".replace("\\", "/")
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:10]
+
+
+if __name__ == "__main__":
+    import shutil
+    from pathlib import Path
+
+    from base.logger import setup_logger
+
+    setup_logger()
+
+    # 语料写在项目目录下的临时文件夹，跑完清理（受限环境下系统 %TEMP% 可能不可写）
+    project_root = Path(__file__).resolve().parents[2]
+    tmp_dir = project_root / "_doc_process_selftest"
+    doc_dir = tmp_dir / "python_data"
+    doc_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        (doc_dir / "基础.txt").write_text(
+            "Python 列表是可变序列，支持增删改查。\n" * 6
+            + "字典的键必须可哈希。\n" * 6,
+            encoding="utf-8",
+        )
+        # 只放 txt：Markdown 加载依赖 unstructured + nltk 语料，自测不强行依赖外部资源；
+        # 需要验证 .md 分支时，把 Markdown 文件放进真实目录再调 process_documents 即可
+        # chunk 参数取得比较小，保证样本文档能被切成多个父块/子块
+        chunks = process_documents(str(doc_dir), 120, 40, 10)
+    finally:
+        # 无论成功失败都删掉临时语料，避免污染工作区
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    # 校验切块结果的基本约束
+    assert chunks, "没有切出任何子块"
+    ids = [chunk.metadata["id"] for chunk in chunks]
+    assert len(ids) == len(set(ids)), "子块 id 存在重复"
+    assert all(
+        chunk.metadata["id"].split("_child_")[0] == chunk.metadata["parent_id"]
+        for chunk in chunks
+    ), "子块 id 与 parent_id 不对应"
+    assert all(
+        chunk.metadata.get("parent_content") for chunk in chunks
+    ), "parent_content 为空"
+    assert all(chunk.page_content.strip() for chunk in chunks), "存在空子块"
+
+    print(f"OK: {len(chunks)} 个子块")
+    for chunk in chunks[:3]:
+        print(
+            f"  {chunk.metadata['id']} | "
+            f"source={chunk.metadata['source']} | "
+            f"{chunk.page_content[:20].strip()}"
+        )
+
