@@ -7,7 +7,6 @@
 
 import logging
 import os
-import sys
 
 import torch
 
@@ -26,13 +25,8 @@ logger = logging.getLogger(__name__)
 # 获取当前文件所在目录的绝对路径
 current_dir = os.path.dirname(os.path.abspath(__file__))
 
-# 获取core文件所在的目录的绝对路径
+# 获取 rag_qa 目录的绝对路径：下面定位 models/ 下的本地模型要用到
 rag_qa_path = os.path.dirname(current_dir)
-
-sys.path.insert(0, rag_qa_path)
-# 获取根目录文件所在的绝对位置
-project_root = os.path.dirname(rag_qa_path)
-sys.path.insert(0, project_root)
 
 
 # core/vector_store.py
