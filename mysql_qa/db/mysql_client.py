@@ -28,7 +28,7 @@ class MySQLClient:
             logger.info("mysql初始化成功.......")
         except Exception as e:
             # 连接失败必须抛出：吞掉异常会让后续方法拿到未初始化的 cursor
-            logger.error(f"mysql连接异常,异常日志为:{str(e)}", exc_info=True)
+            logger.exception(f"mysql连接异常,异常日志为:{e}")
             raise
 
     # ddl
@@ -53,7 +53,7 @@ class MySQLClient:
             self.connection.commit()
             logger.info("mysql建表成功.......")
         except Exception as e:
-            logger.error(f"mysql建表异常,日志为:{str(e)}", exc_info=True)
+            logger.exception(f"mysql建表异常,日志为:{e}")
             raise
 
     # dml
@@ -88,8 +88,8 @@ class MySQLClient:
             try:
                 self.connection.rollback()
             except Exception:
-                logger.error("mysql回滚失败", exc_info=True)
-            logger.error(f"mysql数据插入异常,日志为:{str(e)}", exc_info=True)
+                logger.exception("mysql回滚失败")
+            logger.exception(f"mysql数据插入异常,日志为:{e}")
             raise
 
     # dql
@@ -107,7 +107,7 @@ class MySQLClient:
             logger.info(f"查询问题列表成功.......共{len(rows)}条")
             return rows
         except Exception as e:
-            logger.error(f"mysql数据查询问题列表异常,日志为:{str(e)}", exc_info=True)
+            logger.exception(f"mysql数据查询问题列表异常,日志为:{e}")
             raise
 
     # 作用:基于匹配后的问题,检索答案
@@ -124,7 +124,7 @@ class MySQLClient:
             # 查不到返回 None，查到直接给答案字符串
             return row[0] if row else None
         except Exception as e:
-            logger.error(f"mysql根据问题查询答案异常,日志为:{str(e)}", exc_info=True)
+            logger.exception(f"mysql根据问题查询答案异常,日志为:{e}")
             raise
 
     # 长连接会被服务端 wait_timeout 或网络中断，ping 一次实现自动重连
@@ -146,7 +146,7 @@ class MySQLClient:
             logger.info("MySQL关闭连接成功")
         except Exception as e:
             # 关闭阶段出错只记录，不再抛出，避免掩盖业务异常
-            logger.error(f"关闭连接异常,异常日志为:{str(e)}", exc_info=True)
+            logger.exception(f"关闭连接异常,异常日志为:{e}")
 
 
 if __name__ == "__main__":

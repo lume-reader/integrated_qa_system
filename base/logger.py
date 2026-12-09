@@ -36,7 +36,7 @@ def setup_logger(log_file=DEFAULT_LOG_FILE):
     # 文件记录 DEBUG 及以上；指定 utf-8，避免 Windows 下中文乱码
     file_handler = logging.FileHandler(
         log_file,
-        mode="a",
+        # mode="a", # 测试 先关
         encoding="utf-8",
     )
     file_handler.setLevel(logging.DEBUG)

@@ -1,7 +1,6 @@
 from langchain.text_splitter import CharacterTextSplitter
 import re
 from typing import List
-from modelscope.pipelines import pipeline
 
 
 class AliTextSplitter(CharacterTextSplitter):
@@ -17,6 +16,9 @@ class AliTextSplitter(CharacterTextSplitter):
         if self.pdf:
             text = re.sub(r"\n{3,}", r"\n", text)
             text = re.sub("\n\n", "", text)
+        # modelscope 只有真正做语义切分时才需要，放到函数内避免拖累整个包的导入
+        from modelscope.pipelines import pipeline
+
         p = pipeline(
             task="document-segmentation",
             model=r'D:\workspace\workspace_python\llm\integrated_qa_system\rag_qa\models\nlp_bert_document-segmentation_chinese-base',
