@@ -57,8 +57,10 @@ RAG_DIR = PROJECT_ROOT / "rag_qa"
 
 # 预训练底座: 提供中文词表和通用语义, 分类头在训练时随机初始化
 BASE_MODEL_DIR = RAG_DIR / "models" / "bert-base-chinese"
-# 微调产物目录: 存在就加载微调模型, 否则退回底座
+# 微调产物目录: 目录里真有权重才加载微调模型, 否则退回底座
 MODEL_DIR = RAG_DIR / "bert_query_classifier"
+# 权重文件匹配式: 空目录或只拷了 config/分词器时不算可用微调产物
+MODEL_WEIGHT_PATTERNS = ("*.safetensors", "*.bin")
 # 训练数据: 每行一个 JSON, 字段 query / label
 DATA_FILE = RAG_DIR / "data" / "model" / "model_generic_2000.json"
 # 训练中间产物: 检查点、日志
@@ -103,26 +105,34 @@ class QueryClassifier:
         self._load_model()
 
     def _load_model(self):
-        """按 model_dir 是否存在选择微调模型或底座，并迁移到目标设备。
+        """按 model_dir 里是否有权重选择微调模型或底座，并迁移到目标设备。
 
         :return: None
         """
-        # 有微调产物就用微调模型, 否则加载底座(分类头随机初始化, 只能用于继续训练)
-        if self.model_dir.exists():
+        # 只看目录存不存在不够: 空目录/缺权重时 from_pretrained 会直接抛 OSError
+        has_weights = self.model_dir.is_dir() and any(
+            next(self.model_dir.glob(pattern), None)
+            for pattern in MODEL_WEIGHT_PATTERNS
+        )
+
+        # 有可用微调产物就用微调模型, 否则加载底座(分类头随机初始化, 只能用于继续训练)
+        if has_weights:
             # 加载微调后的分类模型
             self.model = BertForSequenceClassification.from_pretrained(
                 str(self.model_dir)
             )
             # 记录加载成功
             logger.info(f"加载 BERT 微调模型成功: {self.model_dir}")
-        # 没有微调产物，退回底座
+        # 没有可用微调产物，退回底座
         else:
             # 加载底座（分类头随机初始化）
             self.model = BertForSequenceClassification.from_pretrained(
                 str(self.base_model_dir)
             )
-            # 记录告警
-            logger.warning(f"未找到微调模型, 使用预训练底座: {self.base_model_dir}")
+            # 记录告警: 目录缺失和目录不完整都归到这里
+            logger.warning(
+                f"未找到可用的微调模型, 使用预训练底座: {self.base_model_dir}"
+            )
 
         # 必须在 from_pretrained 之后移动设备, 否则参数还留在 CPU 上
         self.model.to(self.device)
@@ -238,6 +248,7 @@ class QueryClassifier:
             metric_for_best_model="eval_loss",  # 按验证集损失选最优
             # CPU 上开 fp16 会直接报错, 必须按设备决定
             fp16=self.device.type == "cuda",
+            dataloader_pin_memory=self.device.type == "cuda",  # CPU 上钉住内存没有意义
         )
 
         # 组装 Trainer

@@ -14,9 +14,17 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 
+# 训练产物(检查点/日志/微调权重体积很大, 只在本地, 不入库)
+bert_results/
+bert_logs/
+bert_query_classifier/
+
 # 数据
 data/raw/*.pdf
 data/parsed/
+rag_qa/data/ai_data/
+rag_qa/data/samples/
+rag_qa/data/test_data/
 models/
 
 # 日志
