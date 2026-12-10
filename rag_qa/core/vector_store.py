@@ -5,13 +5,17 @@
 #   2. 入库：子块编码后连同父块正文一起写入，主键用 document_process 生成的 metadata["id"]
 #   3. 检索：稠密+稀疏混合召回（粗排）→ 按 parent_id 去重取父块 → BGE-Reranker 精排
 
+# 导入日志模块
 import logging
+# 导入 os：拼接模型目录
 import os
 
+# 导入 torch：判断 GPU 是否可用
 import torch
 
 # 导入 Document 类，用于创建文档对象
 from langchain_core.documents import Document
+# 导入 BGE-M3 嵌入函数：同时产出稠密和稀疏向量
 from milvus_model.hybrid import BGEM3EmbeddingFunction
 
 # 导入 Milvus 相关类，用于操作向量数据库
@@ -20,6 +24,7 @@ from pymilvus import AnnSearchRequest, DataType, MilvusClient, WeightedRanker
 # 导入 CrossEncoder，用于重排序和 NLI 判断
 from sentence_transformers import CrossEncoder
 
+# 初始化日志
 logger = logging.getLogger(__name__)
 
 # 获取当前文件所在目录的绝对路径
@@ -32,7 +37,12 @@ rag_qa_path = os.path.dirname(current_dir)
 # core/vector_store.py
 # 定义 VectorStore 类，封装向量存储和检索功能
 class VectorStore:
-    # 初始化方法，设置向量存储的基本参数
+    """Milvus 向量库封装：建集合、写子块、混合召回 + 重排取父块。
+
+    稠密/稀疏向量都由 BGE-M3 生成；入库主键沿用 document_process 生成的
+    metadata["id"]，不在这里重新哈希正文。
+    """
+
     def __init__(
         self,
         collection_name,
@@ -42,6 +52,15 @@ class VectorStore:
         retrieval_k,
         candidate_m,
     ):
+        """加载重排/嵌入模型并连接 Milvus。
+
+        :param collection_name: 集合名
+        :param host: Milvus 主机
+        :param port: Milvus 端口
+        :param database: Milvus 数据库名
+        :param retrieval_k: 每个向量通道粗排召回的候选数
+        :param candidate_m: 重排后最终返回的父块数
+        """
         # 设置 Milvus 集合名称
         self.collection_name = collection_name
         # 设置 Milvus 主机地址
@@ -77,14 +96,19 @@ class VectorStore:
             uri=f"http://{self.host}:{self.port}", db_name=self.database
         )
 
+        # 每个向量通道粗排召回的候选数
         self.retrieval_k = retrieval_k
+        # 重排后最终返回的父块数
         self.candidate_m = candidate_m
 
         # 调用方法创建或加载 Milvus 集合
         self._create_or_load_collection()
 
-    # 定义私有方法，创建或加载 Milvus 集合
     def _create_or_load_collection(self):
+        """集合不存在则按 Schema 建表建索引，最后 load 到内存供搜索。
+
+        :return: None
+        """
         # 检查指定集合是否已存在
         if not self.client.has_collection(self.collection_name):
             # 创建集合 Schema，禁用自动 ID，启用动态字段
@@ -162,8 +186,14 @@ class VectorStore:
         # Milvus 存储与查询分离：不 load 的话数据还留在磁盘，搜索会直接报未加载
         self.client.load_collection(self.collection_name)
 
-    # 定义方法，向向量存储添加文档
     def add_documents(self, documents):
+        """把子块编码后分批 upsert 进集合。
+
+        :param documents: document_process 产出的子块，必须带 metadata 里的
+            id/parent_id/parent_content
+        :return: None
+        :raises ValueError: 缺少 metadata["id"] 或 id 超过字段长度
+        """
         # 提取所有文档的内容列表
         texts = [doc.page_content for doc in documents]
         # 使用 BGE-M3 嵌入函数生成文档的嵌入
@@ -174,6 +204,7 @@ class VectorStore:
         for i, doc in enumerate(documents):
             # 主键沿用上游算好的稳定 ID，不再用正文哈希
             doc_id = doc.metadata.get("id")
+            # 没有 id 直接拒绝
             if not doc_id:
                 # 没有 id 说明不是 document_process 产出的块，宁可报错也别静默写坏数据
                 raise ValueError(
@@ -181,6 +212,7 @@ class VectorStore:
                 )
             # 超出字段存储上限
             if len(doc_id) > 100:
+                # 超长 id 会被 Milvus 拒绝，这里提前报错
                 raise ValueError(f"id 超长({len(doc_id)}): {doc_id}")
 
             # 初始化稀疏向量字典
@@ -199,15 +231,15 @@ class VectorStore:
             # 子块行里冗余存一份父块正文：命中子块就能直接拿到父块，不用回表再查一次
             data.append(
                 {
-                    "id": doc_id,
-                    "text": doc.page_content,
+                    "id": doc_id,  # 主键
+                    "text": doc.page_content,  # 子块正文
                     # 稠密向量转成 list，避免部分版本序列化 ndarray 失败
                     "dense_vector": embeddings["dense"][i].tolist(),
-                    "sparse_vector": sparse_vector,
-                    "parent_id": doc.metadata["parent_id"],
-                    "parent_content": doc.metadata["parent_content"],
-                    "source": doc.metadata.get("source", "unknown"),
-                    "timestamp": doc.metadata.get("timestamp", "unknown"),
+                    "sparse_vector": sparse_vector,  # 稀疏向量
+                    "parent_id": doc.metadata["parent_id"],  # 父块 id
+                    "parent_content": doc.metadata["parent_content"],  # 父块正文
+                    "source": doc.metadata.get("source", "unknown"),  # 学科
+                    "timestamp": doc.metadata.get("timestamp", "unknown"),  # 时间戳
                 }
             )
         # 检查是否有数据需要插入
@@ -222,8 +254,15 @@ class VectorStore:
                 # 打印累计进度，大目录入库时能看出卡在哪一批
                 logger.info(f"已写入 {start + len(batch)}/{len(data)} 个文档")
 
-    # 两阶段检索：混合召回负责快，BGE-Reranker 负责准；返回的是去重后的父块
     def hybrid_search_with_rerank(self, query, k=None, source_filter=None):
+        """稠密 + 稀疏混合召回，按父块去重后用 BGE-Reranker 精排。
+
+        :param query: 用户查询
+        :param k: 本次粗排召回数，默认用构造时的 retrieval_k
+        :param source_filter: 可选学科过滤（source 字段等值匹配）
+        :return: 去重并重排后的父块 Document 列表，最多 candidate_m 条
+        :raises ValueError: source_filter 含引号（防注入）
+        """
         # 不传就用构造时给的默认值
         k = self.retrieval_k if k is None else k
 
@@ -247,6 +286,7 @@ class VectorStore:
         if source_filter and ("'" in source_filter or '"' in source_filter):
             raise ValueError(f"非法的来源过滤值: {source_filter}")
 
+        # 不带来源时不过滤
         filter_expr = f"source == '{source_filter}'" if source_filter else None
 
         # 创建稠密向量搜索请求
@@ -304,13 +344,18 @@ class VectorStore:
             ]
         # 如果没有父文档，返回空列表
         else:
+            # 没有可重排的文档
             ranked_parent_docs = []
 
         # 返回前 k 个重排序后的文档
         return ranked_parent_docs[: self.candidate_m]
 
-    # 定义私有方法，从检索到的子块中提取去重后的父文档
     def _get_unique_parent_docs(self, sub_chunks):
+        """按 parent_id 去重，把命中的子块还原成父块。
+
+        :param sub_chunks: 混合检索返回的子块
+        :return: 每个父块只保留一条的 Document 列表
+        """
         # 记录出现过的父块 ID，按“身份”去重，避免正文相同的不同父块被误合并
         seen_parent_ids = set()
         # 初始化结果列表，保证每个父块只出现一次
@@ -336,28 +381,42 @@ class VectorStore:
         # 返回去重后的父文档列表，交给重排序环节
         return unique_docs
 
-    # 定义私有方法，从 Milvus 查询结果创建 Document 对象
     def _doc_from_hit(self, hit):
+        """把一条 Milvus 命中记录转成 Document。
+
+        :param hit: hybrid_search 返回的 entity 字典
+        :return: 带 id/parent_id/parent_content/source/timestamp 的 Document
+        """
         # 创建并返回 Document 对象，填充内容和元数据
         return Document(
             page_content=hit.get("text"),
             metadata={
                 # 带上主键：以后要把这些父文档再写回库时才不会缺 id
-                "id": hit.get("id"),
-                "parent_id": hit.get("parent_id"),
-                "parent_content": hit.get("parent_content"),
-                "source": hit.get("source"),
-                "timestamp": hit.get("timestamp"),
+                "id": hit.get("id"),  # 子块主键
+                "parent_id": hit.get("parent_id"),  # 父块 id
+                "parent_content": hit.get("parent_content"),  # 父块正文
+                "source": hit.get("source"),  # 学科
+                "timestamp": hit.get("timestamp"),  # 时间戳
             },
         )
 
-    # 清理某个文件的旧块：文件内容一变 part_id 就变，不删旧的会和重新入库的块一起被召回
     def delete_by_file_key(self, file_key):
-        # file_key 是 _file_key() 生成的 10 位十六进制，格式不对直接拒绝，避免拼出全匹配
+        """删除某个文件此前写入的全部块。
+
+        文件内容一变 part_id 就变，不删旧的会和重新入库的块一起被召回。
+
+        :param file_key: _file_key() 生成的 10 位十六进制前缀
+        :return: None
+        :raises ValueError: file_key 为空或长度不是 10
+        """
+        # file_key 格式不对直接拒绝，避免拼出全匹配
         if not file_key or len(file_key) != 10:
+            # 非法前缀直接报错
             raise ValueError(f"非法的 file_key: {file_key!r}")
+        # 按主键前缀删除该文件的所有块
         self.client.delete(
             collection_name=self.collection_name,
             filter=f'id like "{file_key}%"',
         )
+        # 记录删除结果
         logger.info(f"已删除文件 {file_key} 的旧块")

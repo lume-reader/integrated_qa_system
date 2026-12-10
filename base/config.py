@@ -9,14 +9,24 @@ from pathlib import Path
 
 # 项目根目录：config.ini 位于根目录（不在 base/ 下），日志默认路径也以这里为基准
 BASE_DIR = Path(__file__).resolve().parent.parent
+# 配置文件固定放项目根目录
 CONFIG_FILE = BASE_DIR / "config.ini"
 
 
 class Config:
-    """读取 config.ini，把各项配置暴露为实例属性。"""
+    """读取 config.ini，把各项配置暴露为实例属性。
 
-    # 初始化配置，加载 config.ini 文件
+    属性按 ini 段分组：MYSQL_* / REDIS_* / MILVUS_* / LLM_* / 检索参数 /
+    应用配置，另提供拼好绝对路径的 LOG_FILE。
+    """
+
     def __init__(self, config_file=CONFIG_FILE):
+        """加载并校验配置，构造成功后可直接读属性。
+
+        :param config_file: config.ini 路径，默认项目根目录下的 config.ini
+        :raises FileNotFoundError: 配置文件不存在或不可读
+        :raises RuntimeError: LLM_API_KEY 在 ini 和环境变量中都为空
+        """
         # interpolation=None：密码/密钥里含 % 时不会被当成插值符而抛错
         self._config = configparser.ConfigParser(interpolation=None)
 
@@ -122,5 +132,7 @@ class Config:
 
 
 if __name__ == "__main__":
+    # 构造配置，顺便校验 config.ini
     conf = Config()
+    # 打印关键配置，确认读取结果
     print(conf.LLM_MODEL, conf.LLM_BASE_URL, conf.LOG_FILE)
