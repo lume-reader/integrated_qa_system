@@ -78,6 +78,8 @@ class QueryClassifier:
     训练和推理共用同一分词器与标签映射；有微调产物时优先加载微调模型。
     """
 
+    # ---------------------------- 初始化 ----------------------------
+
     def __init__(self, model_dir=MODEL_DIR, base_model_dir=BASE_MODEL_DIR):
         """加载分词器和分类模型，并放到可用设备上。
 
@@ -124,6 +126,47 @@ class QueryClassifier:
 
         # 必须在 from_pretrained 之后移动设备, 否则参数还留在 CPU 上
         self.model.to(self.device)
+
+    # ---------------------------- 推理 ----------------------------
+
+    def predict_category(self, query):
+        """单条 query 预测，返回中文类别，供上层选择检索策略。
+
+        :param query: 用户问题
+        :return: 中文类别（通用知识/专业咨询）；模型未加载时兜底为通用知识
+        """
+        # 模型没加载成功时给兜底类别, 不让上游链路因为分类失败而中断
+        if self.model is None:
+            # 记录错误
+            logger.error("模型未加载, 默认返回通用知识")
+            # 返回兜底类别
+            return ID_TO_LABEL[0]
+
+        # 单条文本分词
+        encodings = self.tokenizer(
+            query,  # 用户问题
+            truncation=True,  # 超长截断
+            padding=True,  # 单条预测不需要补齐到固定长度
+            max_length=128,  # 最大长度
+            return_tensors="pt",  # 返回张量
+        )
+        # 输入张量必须和模型在同一设备上
+        encodings = {key: value.to(self.device) for key, value in encodings.items()}
+
+        # 推理模式: 关闭 dropout, 并且不计算梯度
+        self.model.eval()
+        # 关闭梯度，省显存
+        with torch.no_grad():
+            # 前向得到分类 logits
+            logits = self.model(**encodings).logits
+
+        # 取最大 logit 的下标
+        label_id = int(torch.argmax(logits, dim=1).item())
+
+        # 数字标签转中文类别
+        return ID_TO_LABEL[label_id]
+
+    # ---------------------------- 训练 ----------------------------
 
     def train_model(self, data_file=DATA_FILE):
         """按 8:1:1 划分数据，训练、保存并在验证集上评估。
@@ -237,18 +280,6 @@ class QueryClassifier:
         # 返回分词结果和数字标签
         return encodings, labels
 
-    def save_model(self):
-        """保存微调后的模型和分词器到 model_dir，供下次直接加载。
-
-        :return: None
-        """
-        # 保存模型权重和配置
-        self.model.save_pretrained(str(self.model_dir))
-        # 分词器一起存, 避免以后换底座版本导致词表对不上
-        self.tokenizer.save_pretrained(str(self.model_dir))
-        # 记录保存位置
-        logger.info(f"微调模型已保存: {self.model_dir}")
-
     def create_dataset(self, encodings, labels):
         """把分词结果和标签封装成 Trainer 可直接使用的 Dataset。
 
@@ -293,6 +324,18 @@ class QueryClassifier:
         # 预测正确的比例即准确率
         return {"accuracy": float((predictions == labels).mean())}
 
+    def save_model(self):
+        """保存微调后的模型和分词器到 model_dir，供下次直接加载。
+
+        :return: None
+        """
+        # 保存模型权重和配置
+        self.model.save_pretrained(str(self.model_dir))
+        # 分词器一起存, 避免以后换底座版本导致词表对不上
+        self.tokenizer.save_pretrained(str(self.model_dir))
+        # 记录保存位置
+        logger.info(f"微调模型已保存: {self.model_dir}")
+
     def evaluate_model(self, x_valid, y_valid):
         """在验证集上输出分类报告和混淆矩阵。
 
@@ -322,43 +365,6 @@ class QueryClassifier:
         )
         # 输出混淆矩阵
         logger.info(f"混淆矩阵:\n{confusion_matrix(labels, y_pred)}")
-
-    def predict_category(self, query):
-        """单条 query 预测，返回中文类别，供上层选择检索策略。
-
-        :param query: 用户问题
-        :return: 中文类别（通用知识/专业咨询）；模型未加载时兜底为通用知识
-        """
-        # 模型没加载成功时给兜底类别, 不让上游链路因为分类失败而中断
-        if self.model is None:
-            # 记录错误
-            logger.error("模型未加载, 默认返回通用知识")
-            # 返回兜底类别
-            return ID_TO_LABEL[0]
-
-        # 单条文本分词
-        encodings = self.tokenizer(
-            query,  # 用户问题
-            truncation=True,  # 超长截断
-            padding=True,  # 单条预测不需要补齐到固定长度
-            max_length=128,  # 最大长度
-            return_tensors="pt",  # 返回张量
-        )
-        # 输入张量必须和模型在同一设备上
-        encodings = {key: value.to(self.device) for key, value in encodings.items()}
-
-        # 推理模式: 关闭 dropout, 并且不计算梯度
-        self.model.eval()
-        # 关闭梯度，省显存
-        with torch.no_grad():
-            # 前向得到分类 logits
-            logits = self.model(**encodings).logits
-
-        # 取最大 logit 的下标
-        label_id = int(torch.argmax(logits, dim=1).item())
-
-        # 数字标签转中文类别
-        return ID_TO_LABEL[label_id]
 
 
 if __name__ == "__main__":
