@@ -1,0 +1,15 @@
+# 代码风格检查配置：只检查版本库跟踪的源码
+# 用法：ruff check <git ls-files '*.py' 列出的文件>
+# 运行环境：conda rag_env（Python 3.12）
+
+target-version = "py312"
+line-length = 88
+
+[lint]
+# 默认规则集：E4（导入位置）、E7（语句）、E9（语法）、F（pyflakes）
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# 包 __init__ 用 * 做再导出，这是课程加载器包的既有 API 写法
+"rag_qa/edu_document_loaders/__init__.py" = ["F403"]
+"rag_qa/edu_text_spliter/__init__.py" = ["F403"]
