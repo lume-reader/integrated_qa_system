@@ -34,6 +34,8 @@ NO_ANSWER = "SQL未找到答案"
 class MySQLQASystem:
     """MySQL FAQ 问答入口：BM25 召回，未命中返回占位答案交给上层转 RAG。"""
 
+    # ---------------------------- 初始化 ----------------------------
+
     def __init__(self, conf):
         """建立 MySQL/Redis 连接并初始化 BM25 检索器。
 
@@ -60,6 +62,8 @@ class MySQLQASystem:
         self.bm25_search = BM25Search(
             redis_client=self.redis_client, mysql_client=self.mysql_client
         )
+
+    # ---------------------------- 对外入口 ----------------------------
 
     def query(self, query):
         """处理一条用户问题。
@@ -93,6 +97,8 @@ class MySQLQASystem:
         # 返回答案
         return answer
 
+    # ---------------------------- 关闭 ----------------------------
+
     def close(self):
         """释放 MySQL 与 Redis 连接。
 
@@ -102,6 +108,8 @@ class MySQLQASystem:
         self.mysql_client.close()
         self.redis_client.close()
 
+
+# ---------------------------- 命令行入口 ----------------------------
 
 def main():
     """命令行入口：初始化系统并循环接收查询，输入 exit 退出。

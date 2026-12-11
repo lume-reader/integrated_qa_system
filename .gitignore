@@ -13,11 +13,13 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
+.ruff_cache/
 
 # 训练产物(检查点/日志/微调权重体积很大, 只在本地, 不入库)
 bert_results/
 bert_logs/
 bert_query_classifier/
+tmp_trainer/
 
 # 数据
 data/raw/*.pdf
@@ -28,10 +30,17 @@ rag_qa/data/test_data/
 models/
 
 # 日志
+logs/
 *.log
 
 # 编辑器
 .idea/
 
+# 系统生成
+.DS_Store
+Thumbs.db
+desktop.ini
+
 # 其他
 demo.py
+_doc_process_selftest/

@@ -61,6 +61,8 @@ document_loaders = {
 }
 
 
+# ---------------------------- 文档加载 ----------------------------
+
 def load_documents_from_directory(directory_path):
     """遍历目录，按后缀选择加载器并补全文档元数据。
 
@@ -158,6 +160,8 @@ def load_documents_from_directory(directory_path):
     return documents
 
 
+# ---------------------------- 父子切块 ----------------------------
+
 def process_documents(
     directory_path,
     parent_chunk_size,
@@ -246,6 +250,8 @@ def process_documents(
     # 返回所有子块列表
     return child_chunks
 
+
+# ---------------------------- 稳定 ID ----------------------------
 
 def _file_key(subject, relative_path):
     """由学科 + 相对路径算文件级稳定前缀，与机器路径和遍历顺序无关。

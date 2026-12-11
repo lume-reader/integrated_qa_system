@@ -248,7 +248,8 @@ class QueryClassifier:
             metric_for_best_model="eval_loss",  # 按验证集损失选最优
             # CPU 上开 fp16 会直接报错, 必须按设备决定
             fp16=self.device.type == "cuda",
-            dataloader_pin_memory=self.device.type == "cuda",  # CPU 上钉住内存没有意义
+            # CPU 上钉住内存没有意义
+            dataloader_pin_memory=self.device.type == "cuda",
         )
 
         # 组装 Trainer

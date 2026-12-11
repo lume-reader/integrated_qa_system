@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 class MySQLClient:
     """MySQL 连接与 jpkb 表（学科名称/问题/答案）的建表、写入、查询封装。"""
 
+    # ---------------------------- 初始化 ----------------------------
+
     def __init__(
         self, MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD, MYSQL_DATABASE, MYSQL_PORT=3306
     ):
@@ -52,7 +54,8 @@ class MySQLClient:
             # 原样抛出
             raise
 
-    # ddl
+    # ---------------------------- 建表 ----------------------------
+
     def create_table(self):
         """创建 jpkb 表（已存在则跳过）。
 
@@ -92,7 +95,8 @@ class MySQLClient:
             # 原样抛出
             raise
 
-    # dml
+    # ---------------------------- 写入 ----------------------------
+
     def insert_data(self, csv_path, clear=False):
         """把 CSV 题目批量写入 jpkb。
 
@@ -146,7 +150,8 @@ class MySQLClient:
             # 原样抛出
             raise
 
-    # dql
+    # ---------------------------- 查询 ----------------------------
+
     def fetch_questions(self):
         """查询全部问题文本，供 BM25 建索引。
 
@@ -177,7 +182,6 @@ class MySQLClient:
             # 原样抛出
             raise
 
-    # 作用:基于匹配后的问题,检索答案
     def fetch_answer(self, question):
         """按问题精确匹配答案（同题多答案取 id 最小的一条）。
 
@@ -208,14 +212,7 @@ class MySQLClient:
             # 原样抛出
             raise
 
-    # 长连接会被服务端 wait_timeout 或网络中断，ping 一次实现自动重连
-    def _ensure_alive(self):
-        """ping 一次并自动重连，避免长连接断开后首次查询失败。
-
-        :return: None
-        """
-        # reconnect=True：连接失效时自动重连
-        self.connection.ping(reconnect=True)
+    # ---------------------------- 上下文与关闭 ----------------------------
 
     # 支持 with MySQLClient(...) as client: 异常路径也保证关闭连接
     def __enter__(self):
@@ -237,7 +234,6 @@ class MySQLClient:
         # 统一走 close，异常也会被关闭
         self.close()
 
-    # 关闭连接
     def close(self):
         """关闭游标和连接；失败只记日志不抛出。
 
@@ -255,6 +251,17 @@ class MySQLClient:
         except Exception as e:
             # 关闭阶段出错只记录，不再抛出，避免掩盖业务异常
             logger.exception(f"关闭连接异常,异常日志为:{e}")
+
+    # ---------------------------- 连接维护 ----------------------------
+
+    # 长连接会被服务端 wait_timeout 或网络中断，ping 一次实现自动重连
+    def _ensure_alive(self):
+        """ping 一次并自动重连，避免长连接断开后首次查询失败。
+
+        :return: None
+        """
+        # reconnect=True：连接失效时自动重连
+        self.connection.ping(reconnect=True)
 
 
 if __name__ == "__main__":

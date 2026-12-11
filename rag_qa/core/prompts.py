@@ -16,6 +16,8 @@ class RAGPrompts:
     全部用 staticmethod: 模板无状态, 每次返回新的 PromptTemplate, 并发调用安全。
     """
 
+    # ---------------------------- 最终回答 ----------------------------
+
     @staticmethod
     def rag_prompt():
         """构建最终回答模板。
@@ -40,6 +42,8 @@ class RAGPrompts:
             ),
             input_variables=["context", "question", "phone"],  # 声明三个占位符
         )
+
+    # ---------------------------- 查询增强 ----------------------------
 
     @staticmethod
     def hyde_prompt():

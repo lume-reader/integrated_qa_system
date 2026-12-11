@@ -43,6 +43,8 @@ class VectorStore:
     metadata["id"]，不在这里重新哈希正文。
     """
 
+    # ---------------------------- 初始化 ----------------------------
+
     def __init__(
         self,
         collection_name,
@@ -185,6 +187,8 @@ class VectorStore:
             logger.info(f"已加载集合 {self.collection_name}")
         # Milvus 存储与查询分离：不 load 的话数据还留在磁盘，搜索会直接报未加载
         self.client.load_collection(self.collection_name)
+
+    # ---------------------------- 对外入口 ----------------------------
 
     def add_documents(self, documents):
         """把子块编码后分批 upsert 进集合。
@@ -350,6 +354,29 @@ class VectorStore:
         # 返回前 k 个重排序后的文档
         return ranked_parent_docs[: self.candidate_m]
 
+    def delete_by_file_key(self, file_key):
+        """删除某个文件此前写入的全部块。
+
+        文件内容一变 part_id 就变，不删旧的会和重新入库的块一起被召回。
+
+        :param file_key: _file_key() 生成的 10 位十六进制前缀
+        :return: None
+        :raises ValueError: file_key 为空或长度不是 10
+        """
+        # file_key 格式不对直接拒绝，避免拼出全匹配
+        if not file_key or len(file_key) != 10:
+            # 非法前缀直接报错
+            raise ValueError(f"非法的 file_key: {file_key!r}")
+        # 按主键前缀删除该文件的所有块
+        self.client.delete(
+            collection_name=self.collection_name,
+            filter=f'id like "{file_key}%"',
+        )
+        # 记录删除结果
+        logger.info(f"已删除文件 {file_key} 的旧块")
+
+    # ---------------------------- 主流程调用的辅助方法 ----------------------------
+
     def _get_unique_parent_docs(self, sub_chunks):
         """按 parent_id 去重，把命中的子块还原成父块。
 
@@ -399,24 +426,3 @@ class VectorStore:
                 "timestamp": hit.get("timestamp"),  # 时间戳
             },
         )
-
-    def delete_by_file_key(self, file_key):
-        """删除某个文件此前写入的全部块。
-
-        文件内容一变 part_id 就变，不删旧的会和重新入库的块一起被召回。
-
-        :param file_key: _file_key() 生成的 10 位十六进制前缀
-        :return: None
-        :raises ValueError: file_key 为空或长度不是 10
-        """
-        # file_key 格式不对直接拒绝，避免拼出全匹配
-        if not file_key or len(file_key) != 10:
-            # 非法前缀直接报错
-            raise ValueError(f"非法的 file_key: {file_key!r}")
-        # 按主键前缀删除该文件的所有块
-        self.client.delete(
-            collection_name=self.collection_name,
-            filter=f'id like "{file_key}%"',
-        )
-        # 记录删除结果
-        logger.info(f"已删除文件 {file_key} 的旧块")

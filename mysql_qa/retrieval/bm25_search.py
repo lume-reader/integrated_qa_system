@@ -27,6 +27,8 @@ class BM25Search:
     重启后可直接复用，省掉 MySQL 查询和 jieba 分词。
     """
 
+    # ---------------------------- 初始化 ----------------------------
+
     def __init__(self, redis_client, mysql_client, k1=1.5, b=0.75):
         """加载题库并构建 BM25 索引。
 
@@ -108,54 +110,7 @@ class BM25Search:
         # 记录索引规模
         logger.info(f"bm25初始化成功....共{len(self.original_questions)}条")
 
-    def _confidence(self, tokens, scores):
-        """把 BM25 原始分折算成与语料规模无关的置信度。
-
-        置信度 = top1 得分 / 查询词在语料中的 idf 权重总和，
-        含义是"查询词里有多少信息量被这一条问题命中了"，
-        不像 softmax 那样只看相对领先幅度（领先就饱和到 1，打平就掉到 1/N）。
-
-        :param tokens: 查询分词结果
-        :param scores: bm25.get_scores 返回的每个候选问题的分数
-        :return: (top_id, 原始分, 置信度)；查询词无信息量时置信度为 0
-        """
-        # 取最高分问题的下标
-        top_id = int(scores.argmax())
-        # 取最高分
-        score_max = float(scores[top_id])
-
-        # 查询词全部未登录词/标点时权重为 0, 无法判断相关性
-        query_weight = sum(self.bm25.idf.get(t, 0.0) for t in tokens)
-        # 没有分数或没有信息量，置信度记 0
-        if score_max <= 0 or query_weight <= 0:
-            # 返回原始分和 0 置信度
-            return top_id, score_max, 0.0
-
-        # 用命中分数占查询词总权重的比例作为置信度
-        return top_id, score_max, score_max / query_weight
-
-    def _coverage(self, tokens, top_id):
-        """计算查询实义词被 top1 问题覆盖的比例。
-
-        覆盖率 = 查询词中真正出现在该问题里的个数 / 查询词总个数，
-        "你是谁" 只命中一个"是" -> 1/3；正常改写的问题通常 0.7 以上。
-
-        :param tokens: 查询分词结果
-        :param top_id: BM25 最高分问题的下标
-        :return: 0~1 的覆盖率；查询没有实义词时返回 0
-        """
-        # 纯标点/符号不参与统计, 否则 "？" 会把覆盖率拖低
-        query_tokens = {t for t in tokens if t.isalnum()}
-        # 查询没有实义词，覆盖率无意义
-        if not query_tokens:
-            # 返回 0
-            return 0.0
-
-        # 取命中问题的实义词集合
-        question_tokens = {t for t in self.original_tokenizers[top_id] if t.isalnum()}
-
-        # 交集大小 / 查询词数 = 覆盖率
-        return len(query_tokens & question_tokens) / len(query_tokens)
+    # ---------------------------- 对外入口 ----------------------------
 
     def search(self, query, threshold=0.85, min_score=3.0, min_coverage=0.6):
         """FAQ 检索入口：先查 Redis 缓存，再走 BM25 并做三重阈值判定。
@@ -240,6 +195,57 @@ class BM25Search:
         )
         # 没有可靠答案
         return None
+
+    # ---------------------------- 主流程调用的辅助方法 ----------------------------
+
+    def _confidence(self, tokens, scores):
+        """把 BM25 原始分折算成与语料规模无关的置信度。
+
+        置信度 = top1 得分 / 查询词在语料中的 idf 权重总和，
+        含义是"查询词里有多少信息量被这一条问题命中了"，
+        不像 softmax 那样只看相对领先幅度（领先就饱和到 1，打平就掉到 1/N）。
+
+        :param tokens: 查询分词结果
+        :param scores: bm25.get_scores 返回的每个候选问题的分数
+        :return: (top_id, 原始分, 置信度)；查询词无信息量时置信度为 0
+        """
+        # 取最高分问题的下标
+        top_id = int(scores.argmax())
+        # 取最高分
+        score_max = float(scores[top_id])
+
+        # 查询词全部未登录词/标点时权重为 0, 无法判断相关性
+        query_weight = sum(self.bm25.idf.get(t, 0.0) for t in tokens)
+        # 没有分数或没有信息量，置信度记 0
+        if score_max <= 0 or query_weight <= 0:
+            # 返回原始分和 0 置信度
+            return top_id, score_max, 0.0
+
+        # 用命中分数占查询词总权重的比例作为置信度
+        return top_id, score_max, score_max / query_weight
+
+    def _coverage(self, tokens, top_id):
+        """计算查询实义词被 top1 问题覆盖的比例。
+
+        覆盖率 = 查询词中真正出现在该问题里的个数 / 查询词总个数，
+        "你是谁" 只命中一个"是" -> 1/3；正常改写的问题通常 0.7 以上。
+
+        :param tokens: 查询分词结果
+        :param top_id: BM25 最高分问题的下标
+        :return: 0~1 的覆盖率；查询没有实义词时返回 0
+        """
+        # 纯标点/符号不参与统计, 否则 "？" 会把覆盖率拖低
+        query_tokens = {t for t in tokens if t.isalnum()}
+        # 查询没有实义词，覆盖率无意义
+        if not query_tokens:
+            # 返回 0
+            return 0.0
+
+        # 取命中问题的实义词集合
+        question_tokens = {t for t in self.original_tokenizers[top_id] if t.isalnum()}
+
+        # 交集大小 / 查询词数 = 覆盖率
+        return len(query_tokens & question_tokens) / len(query_tokens)
 
 
 if __name__ == "__main__":

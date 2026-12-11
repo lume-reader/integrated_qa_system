@@ -1,3 +1,11 @@
+# MySQL 问答链路的 Redis 缓存封装
+#
+# 职责：
+#   1. 通用读写：值统一 JSON 序列化，读失败按未命中返回 None
+#   2. FAQ 答案缓存：key 统一为 query:<问题>，供 BM25 检索复用答案
+#
+# 写失败记日志后原样抛出，读失败只返回 None，不中断 FAQ 主流程
+
 # 导入 JSON：把 Python 对象序列化成字符串再存 Redis
 import json
 # 导入日志模块：记录连接与读写结果
@@ -12,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 class RedisClient:
     """Redis 读写封装：值统一 JSON 序列化；FAQ 答案按 query:<问题> 存取。"""
+
+    # ---------------------------- 初始化 ----------------------------
 
     def __init__(
         self,
@@ -49,6 +59,8 @@ class RedisClient:
             logger.exception(f"Redis 连接失败: {e}")
             # 原样抛出，让上层知道初始化失败
             raise
+
+    # ---------------------------- 通用读写 ----------------------------
 
     def set_data(self, key, value):
         """把可 JSON 序列化的值写入 key，覆盖旧值。
@@ -90,6 +102,8 @@ class RedisClient:
             # 返回 None
             return None
 
+    # ---------------------------- FAQ 答案缓存 ----------------------------
+
     def get_answer(self, query):
         """按 FAQ 问题取缓存答案。
 
@@ -125,7 +139,8 @@ class RedisClient:
         # 与 get_answer 对称：统一在这一层拼 query: 前缀，调用方不用关心 key 格式
         self.set_data(f"query:{query}", answer)
 
-    # 关闭连接
+    # ---------------------------- 关闭 ----------------------------
+
     def close(self):
         """关闭连接、释放连接池；失败只记日志不抛出。"""
         # 关闭失败不向上抛，避免掩盖业务异常
